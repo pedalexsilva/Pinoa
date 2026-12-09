@@ -873,6 +873,8 @@
             <h3>⚙️ Preferências</h3>
             <label class="chk"><input id="set-show-names" type="checkbox" checked /> Mostrar nomes das notas (Dó, Ré, Mi…) no teclado e na cascata</label>
             <label class="chk"><input id="set-show-fingers" type="checkbox" checked /> Mostrar números de dedilhação (1–5)</label>
+            <label class="chk" title="O piano digital já tem som próprio: evita ouvir cada nota duas vezes"><input id="set-mute-midi" type="checkbox" checked /> Silenciar o som da app quando toco num piano MIDI</label>
+            <p class="muted" style="font-size:11px; margin:-4px 0 0 21px;">As notas da outra mão, o metrónomo e o modo Ouvir continuam a soar no PC.</p>
             <h4 style="margin-top:8px;">💾 Cópia de segurança</h4>
             <div class="flex-row">
               <button id="set-backup-exp" class="btn btn-sm btn-primary">Exportar cópia (.json)</button>
@@ -1374,9 +1376,9 @@
     /* ============================================================
        4. ESTADO GLOBAL
        ============================================================ */
-    const DEFAULT_USER = { customLessons: [], xp: 0, dailyMinutes: {}, sessions: [], settings: { showNames: true, showFingers: true } };
+    const DEFAULT_USER = { customLessons: [], xp: 0, dailyMinutes: {}, sessions: [], settings: { showNames: true, showFingers: true, muteMidiEcho: true } };
     const userData = Object.assign({}, DEFAULT_USER, safeGetStorage() || {});
-    userData.settings = Object.assign({ showNames: true, showFingers: true }, userData.settings || {});
+    userData.settings = Object.assign({ showNames: true, showFingers: true, muteMidiEcho: true }, userData.settings || {});
     if (!Array.isArray(userData.customLessons)) userData.customLessons = [];
     if (!Array.isArray(userData.sessions)) userData.sessions = [];
     if (!userData.dailyMinutes || typeof userData.dailyMinutes !== 'object') userData.dailyMinutes = {};
@@ -2184,7 +2186,8 @@
     }
 
     function handleUserNoteOn(midi, vel = 0.8, source = 'key') {
-      if (source !== 'mic') audio.playNote(midi, 0.65, vel);
+      const echoMuted = source === 'mic' || (source === 'midi' && userData.settings.muteMidiEcho);
+      if (!echoMuted) audio.playNote(midi, 0.65, vel);
       state.activeUserKeys.add(midi);
       const el = state.keyEls.get(midi);
       if (el && source !== 'mic') el.classList.add('active-user');
@@ -3569,6 +3572,10 @@
     $('set-show-names').addEventListener('change', (e) => {
       userData.settings.showNames = e.target.checked; safeSetStorage(userData); buildKeyboard();
     });
+    $('set-mute-midi').addEventListener('change', (e) => {
+      userData.settings.muteMidiEcho = e.target.checked; safeSetStorage(userData);
+      showToast(e.target.checked ? '🔇 A app fica em silêncio quando tocas no piano MIDI' : '🔊 A app também toca as notas do piano MIDI');
+    });
     $('set-show-fingers').addEventListener('change', (e) => {
       userData.settings.showFingers = e.target.checked; safeSetStorage(userData); renderPracticeSheet();
     });
@@ -3590,7 +3597,7 @@
           userData.dailyMinutes = {};
           Object.keys(d.dailyMinutes || {}).forEach(k => { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) userData.dailyMinutes[k] = Math.max(0, Number(d.dailyMinutes[k]) || 0); });
           userData.sessions = Array.isArray(d.sessions) ? d.sessions.filter(s => s && s.lessonId).slice(-500) : [];
-          userData.settings = Object.assign({ showNames: true, showFingers: true }, d.settings || {});
+          userData.settings = Object.assign({ showNames: true, showFingers: true, muteMidiEcho: true }, d.settings || {});
           safeSetStorage(userData);
           syncSettingsUI(); populateLessonSelect(); updateSidebarStats(); renderProgress(); buildKeyboard();
           showToast('Cópia de segurança restaurada!', 'ok');
@@ -3601,6 +3608,7 @@
     function syncSettingsUI() {
       $('set-show-names').checked = !!userData.settings.showNames;
       $('set-show-fingers').checked = !!userData.settings.showFingers;
+      $('set-mute-midi').checked = !!userData.settings.muteMidiEcho;
     }
 
     $('sum-close-btn').addEventListener('click', () => { closeModal(); restartPractice(false); });
